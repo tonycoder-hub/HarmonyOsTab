@@ -1,5 +1,7 @@
 export { TabModel } from './src/main/ets/TabModel'
 
+export { resolveIndicatorColumnWidth, shouldChangeTabIndex } from './src/main/ets/TabSyncHelper'
+
 export { BaseBottomTabLayout } from './src/main/ets/BaseBottomTabLayout'
 
 export { BaseTabLayout } from './src/main/ets/BaseTabLayout'

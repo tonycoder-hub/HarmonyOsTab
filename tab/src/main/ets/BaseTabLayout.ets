@@ -1,6 +1,7 @@
 import { BaseTabAttribute } from './BaseTabAttribute'
 import { TabModel } from './TabModel'
 import { TabType } from './TabType'
+import { resolveIndicatorColumnWidth, shouldChangeTabIndex } from './TabSyncHelper'
 import { componentUtils, display } from '@kit.ArkUI'
 
 /**
@@ -16,7 +17,9 @@ export struct BaseTabLayout {
   @State contentHeight: Length = "100%" //内容的高度
   onChangePage?: (position: number) => void //页面切换
   onTabBarClick?: (position: number) => void //tab点击
-  @Prop currentIndex: number = 0 //默认选中第0个
+  // Tabs({ index }) is initial-only; @Watch drives tabsController.changeIndex on parent updates.
+  @Prop @Watch('onCurrentIndexUpdated') currentIndex: number = 0 //默认选中第0个
+  private lastSyncedIndex: number = 0 // last index applied to TabsController
   @Prop tabScrollable: boolean = true //默认可以滑动
   tabsController: TabsController = new TabsController()
   @BuilderParam itemPage: (index: number, item: string) => void //tab对应得页面
@@ -44,7 +47,9 @@ export struct BaseTabLayout {
   @State private tabFoldableWidth: number = 0 //折叠宽度
 
   aboutToAppear(): void {
-
+    // Initial Tabs({ index: currentIndex }) already selects this tab; only later
+    // parent updates should call changeIndex (see onCurrentIndexUpdated).
+    this.lastSyncedIndex = this.currentIndex
 
     if (this.onTabAttribute != undefined) {
       this.onTabAttribute(this.baseTabAttribute)
@@ -64,6 +69,19 @@ export struct BaseTabLayout {
         this.tabLeftEndWidth = width - this.tabFoldableWidth
       })
     }
+  }
+
+  /**
+   * Parent @Prop currentIndex updates do not change Tabs({ index }) after mount.
+   * Drive the controller when the index actually changes (see shouldChangeTabIndex).
+   */
+  onCurrentIndexUpdated(_changedPropertyName: string): void {
+    if (!shouldChangeTabIndex(this.lastSyncedIndex, this.currentIndex)) {
+      return
+    }
+    this.lastSyncedIndex = this.currentIndex
+    this.tabsController.changeIndex(this.currentIndex)
+    this.focusIndex = this.currentIndex
   }
 
   @Builder
@@ -148,6 +166,7 @@ export struct BaseTabLayout {
         return
       }
       _this.currentIndex = index //改变索引位置
+      _this.lastSyncedIndex = index
     })
     .onTabBarClick((position) => {
 
@@ -160,6 +179,7 @@ export struct BaseTabLayout {
       }
       //tab点击
       _this.currentIndex = position
+      _this.lastSyncedIndex = position
 
     })
   }
@@ -242,10 +262,12 @@ export struct BaseTabLayout {
           _this.itemTabIndicator()
         }
       }
-      .width((Number(_this.tabModel?.tabDividerWidth) < Number(_this.tabModel?.tabItemWidth)) ?
-        _this.tabModel?.tabItemWidth :
-        _this.tabModel?.tabDividerWidth == undefined ? _this.tabIndicatorWidth :
-          _this.tabIndicatorWidth) //是否要根据文字宽度进行设置
+      // Defined tabDividerWidth must be used; both ternary arms used to ignore it.
+      .width(resolveIndicatorColumnWidth(
+        _this.tabModel?.tabDividerWidth,
+        _this.tabModel?.tabItemWidth,
+        _this.tabIndicatorWidth
+      )) //是否要根据文字宽度进行设置
       .justifyContent(FlexAlign.Center)
       .margin({
         left: this.tabModel?.tabDividerMarginLeft != undefined ?
@@ -284,6 +306,7 @@ export struct BaseTabLayout {
         return
       }
       _this.currentIndex = index //改变索引位置
+      _this.lastSyncedIndex = index
     })
     .onAreaChange((_: Area, newValue: Area) => {
       let width = Number.parseFloat(newValue.width.toString());
